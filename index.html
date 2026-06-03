@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>タイピングコロシアム</title>
+  <style>
+    :root {
+      --bg: #08080f;
+      --panel: rgba(12,12,28,0.92);
+      --border: #1e1e3a;
+      --text: #c8c8e8;
+      --accent: #00ccff;
+      --gold: #ffd700;
+      --hp-high: #44ff88;
+      --hp-mid: #ffaa00;
+      --hp-low: #ff3333;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: 'MS Gothic','Hiragino Kaku Gothic ProN','Noto Sans JP',monospace;
+      background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,100,200,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,100,200,.025) 1px, transparent 1px);
+      background-size: 48px 48px; pointer-events: none; z-index: 0;
+    }
+
+    /* ---- SCREENS ---- */
+    .screen { display: none; position: relative; z-index: 1; }
+    .screen.active { display: block; }
+    #screen-battle.active, #screen-result.active { display: flex; }
+
+    /* ---- COLOSSEUM ---- */
+    #screen-colosseum { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
+    .col-header { text-align: center; padding: 36px 0 24px; border-bottom: 1px solid var(--border); margin-bottom: 32px; }
+    .col-header h1 { font-size: 38px; letter-spacing: 8px; color: var(--gold); text-shadow: 0 0 24px rgba(255,215,0,.6); }
+    .col-header p { margin-top: 10px; color: #666; font-size: 13px; letter-spacing: 1px; }
+    .rank-section { margin-bottom: 28px; }
+    .rank-heading {
+      font-size: 17px; font-weight: bold;
+      padding: 6px 14px; margin-bottom: 14px;
+      border-left: 4px solid; display: inline-flex; align-items: center; gap: 10px;
+    }
+    .rank-heading .rbig { font-size: 20px; font-weight: 900; }
+    .rank-G  .rank-heading { color:#aaa;    border-color:#aaa;    }
+    .rank-F  .rank-heading { color:#88aacc; border-color:#88aacc; }
+    .rank-E  .rank-heading { color:#44ccaa; border-color:#44ccaa; }
+    .rank-D  .rank-heading { color:#66cc44; border-color:#66cc44; }
+    .rank-C  .rank-heading { color:#aacc00; border-color:#aacc00; }
+    .rank-B  .rank-heading { color:#ddaa00; border-color:#ddaa00; }
+    .rank-A  .rank-heading { color:#ff8800; border-color:#ff8800; }
+    .rank-S  .rank-heading { color:#ff3333; border-color:#ff3333; }
+    .rank-Z  .rank-heading { color:#cc44ff; border-color:#cc44ff; }
+    .opponent-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(190px,1fr)); gap: 12px; }
+    .opp-card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 12px 12px;
+      cursor: pointer; transition: all .2s ease; position: relative; overflow: hidden;
+    }
+    .opp-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .rank-G .opp-card::before { background:#aaa; }
+    .rank-F .opp-card::before { background:#88aacc; }
+    .rank-E .opp-card::before { background:#44ccaa; }
+    .rank-D .opp-card::before { background:#66cc44; }
+    .rank-C .opp-card::before { background:#aacc00; }
+    .rank-B .opp-card::before { background:#ddaa00; }
+    .rank-A .opp-card::before { background:#ff8800; }
+    .rank-S .opp-card::before { background:#ff3333; }
+    .rank-Z .opp-card::before { background:linear-gradient(90deg,#cc44ff,#ff44aa); }
+    .opp-card:hover { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 6px 24px rgba(0,204,255,.15); }
+    .opp-sprite  { font-size: 40px; text-align: center; margin-bottom: 8px; line-height: 1; }
+    .opp-name    { font-size: 14px; font-weight: bold; color: #fff; text-align: center; margin-bottom: 4px; }
+    .opp-comment { font-size: 11px; color: #666; text-align: center; margin-bottom: 10px; line-height: 1.4; min-height: 30px; }
+    .opp-stats   { display: flex; justify-content: space-around; font-size: 11px; color: #555; margin-bottom: 10px; }
+    .opp-stats span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .opp-stats .sv { color: #888; font-size: 12px; }
+    .chal-btn {
+      width: 100%; padding: 7px; background: transparent;
+      border: 1px solid var(--accent); color: var(--accent);
+      border-radius: 5px; cursor: pointer; font-size: 12px;
+      font-family: inherit; transition: all .2s; letter-spacing: 1px;
+    }
+    .chal-btn:hover { background: var(--accent); color: #000; font-weight: bold; }
+    .opp-card.cleared::after {
+      content: '✓ CLEARED'; position: absolute; top: 8px; right: 8px;
+      color: #44ff88; font-size: 10px; font-weight: bold; text-shadow: 0 0 6px #44ff88;
+    }
+
+    /* ---- BATTLE ---- */
+    #screen-battle { flex-direction: column; height: 100vh; max-width: 960px; margin: 0 auto; padding: 12px; }
+    .battle-back-btn {
+      position: absolute; top: 12px; left: 12px; z-index: 50;
+      padding: 6px 14px; background: rgba(8,8,15,.8);
+      border: 1px solid #333; color: #666; border-radius: 6px;
+      cursor: pointer; font-family: inherit; font-size: 12px; transition: all .2s;
+    }
+    .battle-back-btn:hover { border-color: #888; color: #aaa; }
+    .battle-enemy-row {
+      display: flex; align-items: center; gap: 14px;
+      padding: 12px 14px; margin-bottom: 10px;
+      background: rgba(30,5,5,.7); border: 1px solid rgba(200,50,50,.25); border-radius: 10px;
+    }
+    .battle-enemy-face {
+      font-size: 52px; width: 64px; text-align: center; flex-shrink: 0;
+      filter: drop-shadow(0 0 6px rgba(255,100,100,.4)); transition: transform .1s;
+    }
+    .battle-enemy-info { flex: 1; min-width: 0; }
+    .enemy-name-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .b-enemy-name { font-size: 20px; font-weight: bold; color: #ff8888; }
+    .b-rank-badge {
+      font-size: 12px; padding: 1px 7px; border-radius: 3px;
+      background: rgba(255,255,255,.08); border: 1px solid #444; color: #888;
+    }
+    .b-enemy-comment { font-size: 11px; color: #555; margin-bottom: 8px; }
+    .hp-wrap { position: relative; }
+    .hp-bar-outer { height: 22px; background: rgba(255,255,255,.07); border-radius: 11px; overflow: hidden; }
+    .hp-bar-inner {
+      height: 100%; border-radius: 11px;
+      transition: width .35s ease, background-color .4s;
+      position: relative; overflow: hidden;
+    }
+    .hp-bar-inner::after {
+      content: ''; position: absolute; top: 0; left: -80%;
+      width: 40%; height: 100%;
+      background: linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent);
+      animation: hpShine 2.5s infinite;
+    }
+    @keyframes hpShine { 0%{left:-80%;} 100%{left:160%;} }
+    .hp-bar-label {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: bold; color: rgba(255,255,255,.9);
+      text-shadow: 0 1px 3px rgba(0,0,0,.8); z-index: 2; letter-spacing: 1px;
+    }
+    /* battlefield */
+    .battle-field {
+      flex: 1; position: relative; min-height: 120px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 10px; overflow: hidden; margin-bottom: 10px;
+      background: linear-gradient(180deg,rgba(10,10,30,.5) 0%,rgba(5,5,15,.8) 100%);
+      border: 1px solid var(--border);
+    }
+    .battle-field::before {
+      content: ''; position: absolute; bottom: 0; left: 0; right: 0;
+      height: 2px; background: linear-gradient(90deg,transparent,var(--border),transparent);
+    }
+    .field-enemy-sprite {
+      position: absolute; right: 25%; font-size: 72px; transform: scaleX(-1);
+      filter: drop-shadow(0 0 12px rgba(255,80,80,.4));
+    }
+    .field-player-sprite {
+      position: absolute; left: 25%; font-size: 72px;
+      filter: drop-shadow(0 0 12px rgba(80,180,255,.4));
+    }
+    .field-vs { font-size: 22px; font-weight: 900; color: var(--gold); text-shadow: 0 0 12px var(--gold); z-index: 10; letter-spacing: 2px; }
+    @keyframes floatEnemy  { 0%,100%{transform:scaleX(-1) translateY(0);}    50%{transform:scaleX(-1) translateY(-10px);} }
+    @keyframes floatPlayer { 0%,100%{transform:translateY(0);}               50%{transform:translateY(-8px);} }
+    .field-enemy-sprite.idle  { animation: floatEnemy  3s ease-in-out infinite; }
+    .field-player-sprite.idle { animation: floatPlayer 2.8s ease-in-out infinite; }
+    @keyframes atkPlayer  { 0%{transform:translateX(0) scale(1);}       40%{transform:translateX(100px) scale(1.15);}       100%{transform:translateX(0) scale(1);} }
+    @keyframes atkEnemy   { 0%{transform:scaleX(-1) translateX(0);}     40%{transform:scaleX(-1) translateX(-100px) scale(1.15);} 100%{transform:scaleX(-1) translateX(0);} }
+    @keyframes hitShake   { 0%,100%{transform:translateX(0);} 20%{transform:translateX(-8px) rotate(-3deg);} 40%{transform:translateX(8px) rotate(3deg);} 60%{transform:translateX(-6px) rotate(-2deg);} 80%{transform:translateX(6px) rotate(2deg);} }
+    @keyframes hitShakeE  { 0%,100%{transform:scaleX(-1) translateX(0);} 20%{transform:scaleX(-1) translateX(8px) rotate(3deg);} 40%{transform:scaleX(-1) translateX(-8px) rotate(-3deg);} }
+    @keyframes defeatEnemy  { 0%{transform:scaleX(-1) rotate(0) scale(1);opacity:1;} 40%{transform:scaleX(-1) rotate(20deg) scale(1.1);opacity:.8;} 100%{transform:scaleX(-1) rotate(90deg) scale(.3) translateY(50px);opacity:0;} }
+    @keyframes defeatPlayer { 0%{transform:translateY(0) scale(1);opacity:1;} 100%{transform:translateY(30px) scale(.7);opacity:0;} }
+    .combo-badge {
+      position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+      font-size: 13px; color: var(--gold); font-weight: bold;
+      text-shadow: 0 0 8px var(--gold); letter-spacing: 1px;
+      opacity: 0; transition: opacity .3s; white-space: nowrap;
+    }
+    .combo-badge.show { opacity: 1; }
+    @keyframes dmgPop { 0%{transform:translateY(0) scale(1);opacity:1;} 20%{transform:translateY(-10px) scale(1.2);} 100%{transform:translateY(-60px) scale(.8);opacity:0;} }
+    .dmg-number {
+      position: absolute; pointer-events: none;
+      font-size: 22px; font-weight: 900;
+      animation: dmgPop .9s ease-out forwards; z-index: 100;
+      text-shadow: 0 2px 6px rgba(0,0,0,.8);
+    }
+    .dmg-number.to-enemy  { color:#ffff44; }
+    .dmg-number.to-player { color:#ff5555; }
+
+    /* typing area */
+    .typing-area {
+      background: rgba(0,15,35,.85);
+      border: 2px solid var(--accent); border-radius: 12px; padding: 18px 20px 16px;
+      margin-bottom: 10px; position: relative;
+      box-shadow: 0 0 24px rgba(0,204,255,.08);
+      transition: border-color .3s, box-shadow .3s;
+    }
+    .typing-area.mode1 { border-color:#aaffaa; box-shadow:0 0 24px rgba(100,255,100,.15); }
+    .typing-area.mode2 { border-color:#ffcc44; box-shadow:0 0 24px rgba(255,200,50,.2); }
+    .typing-area.mode3 { border-color:#ff6644; box-shadow:0 0 32px rgba(255,80,40,.25); }
+    .kana-display   { font-size: 34px; text-align: center; letter-spacing: 6px; margin-bottom: 6px; min-height: 44px; line-height: 1.2; }
+    .romaji-display { font-size: 17px; text-align: center; letter-spacing: 2px; margin-bottom: 14px; min-height: 22px; color: #444; font-family:'Courier New',monospace; }
+    .kana-seg { display: inline-block; transition: color .08s, text-shadow .08s; }
+    .kana-seg.done { color: var(--accent); text-shadow: 0 0 8px var(--accent); }
+    .kana-seg.curr { color: #fff; text-shadow: 0 0 14px #fff; border-bottom: 2px solid #fff; }
+    .kana-seg.todo { color: #333; }
+    .rom-char { display: inline-block; }
+    .rom-char.done { color: var(--accent); }
+    .rom-char.curr { color: #fff; text-decoration: underline; }
+    .rom-char.todo { color: #333; }
+    .input-row { display: flex; align-items: center; gap: 10px; }
+    #typing-input {
+      flex: 1; background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.12); border-radius: 7px;
+      padding: 10px 14px; font-size: 17px; font-family:'Courier New',monospace;
+      color: #fff; outline: none; transition: border-color .2s, box-shadow .2s;
+      caret-color: var(--accent); letter-spacing: 2px;
+    }
+    #typing-input:focus { border-color:rgba(0,204,255,.4); box-shadow:0 0 10px rgba(0,204,255,.1); }
+    #typing-input.shake { animation: inputShake .28s ease; border-color:#ff4444 !important; }
+    @keyframes inputShake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
+    .mode-display {
+      padding: 8px 12px; border-radius: 7px;
+      border: 1px solid #333; font-size: 12px; color: #555;
+      text-align: center; min-width: 80px; flex-shrink: 0; transition: all .3s;
+    }
+    .mode-display.m1 { border-color:#88ff88; color:#88ff88; text-shadow:0 0 6px #88ff88; background:rgba(100,255,100,.05); }
+    .mode-display.m2 { border-color:#ffcc44; color:#ffcc44; text-shadow:0 0 6px #ffcc44; background:rgba(255,200,50,.05); animation:modePulse 1.2s ease infinite; }
+    .mode-display.m3 { border-color:#ff6644; color:#ff6644; text-shadow:0 0 8px #ff6644; background:rgba(255,80,40,.07); animation:modePulse .8s ease infinite; }
+    @keyframes modePulse { 0%,100%{opacity:1;} 50%{opacity:.6;} }
+
+    /* player row */
+    .battle-player-row {
+      display: flex; align-items: center; gap: 14px;
+      padding: 12px 14px;
+      background: rgba(5,5,30,.7); border: 1px solid rgba(50,100,200,.25); border-radius: 10px;
+    }
+    .battle-player-face { font-size: 44px; width: 56px; text-align: center; flex-shrink: 0; filter: drop-shadow(0 0 6px rgba(80,180,255,.4)); }
+    .battle-player-info { flex: 1; }
+    .b-player-name { font-size: 16px; font-weight: bold; color: #88aaff; margin-bottom: 4px; }
+    .battle-stats-row { display: flex; gap: 20px; font-size: 12px; color: #555; margin-top: 6px; }
+    .bstat { display: flex; flex-direction: column; }
+    .bstat .sl { font-size: 10px; color: #444; margin-bottom: 1px; }
+    .bstat .sv { color: #888; }
+    .mode-keys { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+    .mode-key-label { font-size: 10px; color: #333; }
+    .mode-key {
+      padding: 2px 8px; border-radius: 3px; font-size: 11px;
+      border: 1px solid #2a2a2a; color: #444; cursor: pointer;
+      transition: all .2s; user-select: none; font-family: inherit;
+      background: transparent;
+    }
+    .mode-key:hover  { border-color:#555; color:#666; }
+    .mode-key.active { border-color:#ffcc44; color:#ffcc44; background:rgba(255,200,50,.08); }
+
+    /* screen flash */
+    .screen-flash { position: fixed; inset: 0; pointer-events: none; z-index: 999; opacity: 0; }
+    .screen-flash.flash-r { animation: flashR .35s ease forwards; }
+    .screen-flash.flash-y { animation: flashY .3s ease forwards; }
+    @keyframes flashR { 0%{background:rgba(255,0,0,.18);opacity:1;}   100%{opacity:0;} }
+    @keyframes flashY { 0%{background:rgba(255,255,0,.12);opacity:1;} 100%{opacity:0;} }
+
+    /* ---- RESULT ---- */
+    #screen-result { flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; text-align: center; padding: 40px; }
+    .result-vs-info  { font-size: 20px; color: #666; margin-bottom: 12px; letter-spacing: 2px; }
+    .result-sprites  { font-size: 64px; margin-bottom: 16px; }
+    .result-title    { font-size: 70px; font-weight: 900; margin-bottom: 24px; letter-spacing: 4px; }
+    .result-title.win  { color:var(--gold); text-shadow:0 0 30px var(--gold),0 0 80px rgba(255,215,0,.3); animation:winGlow 1.2s ease-in-out infinite alternate; }
+    .result-title.lose { color:#ff4444; text-shadow:0 0 30px #ff4444; }
+    @keyframes winGlow { from{text-shadow:0 0 30px var(--gold);} to{text-shadow:0 0 50px var(--gold),0 0 120px rgba(255,215,0,.5);} }
+    .result-card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:24px 40px; margin-bottom:28px; min-width:320px; }
+    .result-card h3 { font-size:12px; letter-spacing:3px; color:#444; margin-bottom:16px; }
+    .rstat-row { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.04); font-size:15px; }
+    .rstat-row:last-child { border-bottom:none; }
+    .rstat-row .rl { color:#666; }
+    .rstat-row .rv { color:#ddd; font-weight:bold; font-family:'Courier New',monospace; }
+    .rstat-row .rv.gold { color:var(--gold); text-shadow:0 0 8px var(--gold); }
+    .result-btns { display:flex; gap:12px; }
+    .rbtn { padding:12px 30px; border-radius:7px; font-size:15px; font-family:inherit; cursor:pointer; border:2px solid; transition:all .2s; letter-spacing:1px; background:transparent; }
+    .rbtn.retry { border-color:var(--accent); color:var(--accent); }
+    .rbtn.retry:hover { background:var(--accent); color:#000; font-weight:bold; }
+    .rbtn.back  { border-color:#444; color:#666; }
+    .rbtn.back:hover  { background:#333; color:#aaa; }
+
+    /* loading */
+    .battle-loading {
+      position: fixed; inset: 0; background: var(--bg); z-index: 200;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 16px;
+    }
+    .battle-loading .load-sprite { font-size: 80px; animation: loadBounce .6s ease infinite alternate; }
+    @keyframes loadBounce { 0%{transform:translateY(0);} 100%{transform:translateY(-20px);} }
+    .battle-loading .load-label { font-size: 22px; letter-spacing: 4px; }
+    .battle-loading .load-bar   { width:200px; height:4px; background:#1e1e3a; border-radius:2px; overflow:hidden; }
+    .battle-loading .load-fill  { height:100%; background:var(--accent); animation:loadBar .8s ease forwards; }
+    @keyframes loadBar { 0%{width:0%;} 100%{width:100%;} }
+
+    ::-webkit-scrollbar       { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0a14; }
+    ::-webkit-scrollbar-thumb { background: #1e1e3a; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<div class="screen-flash" id="screen-flash"></div>
+
+<!-- COLOSSEUM -->
+<div id="screen-colosseum" class="screen active">
+  <div class="col-header">
+    <h1>⚔ タイピングコロシアム ⚔</h1>
+    <p>表示されるひらがなをローマ字入力して敵を倒せ！</p>
+  </div>
+  <div id="colosseum-list"></div>
+</div>
+
+<!-- BATTLE -->
+<div id="screen-battle" class="screen">
+  <button class="battle-back-btn" id="battle-back-btn">← 戻る</button>
+
+  <div class="battle-enemy-row">
+    <div class="battle-enemy-face" id="b-enemy-face">🗿</div>
+    <div class="battle-enemy-info">
+      <div class="enemy-name-row">
+        <div class="b-enemy-name"  id="b-enemy-name">ゴレム</div>
+        <div class="b-rank-badge"  id="b-enemy-rank">Rank G</div>
+      </div>
+      <div class="b-enemy-comment" id="b-enemy-comment"></div>
+      <div class="hp-wrap">
+        <div class="hp-bar-outer">
+          <div class="hp-bar-inner" id="enemy-hp-bar" style="width:100%;background:#44ff88;"></div>
+        </div>
+        <div class="hp-bar-label" id="enemy-hp-label">100 / 100</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="battle-field" id="battle-field">
+    <div class="field-enemy-sprite idle"  id="field-enemy">🗿</div>
+    <div class="field-vs">VS</div>
+    <div class="field-player-sprite idle" id="field-player">⌨️</div>
+    <div class="combo-badge" id="combo-badge">0 COMBO!</div>
+  </div>
+
+  <div class="typing-area" id="typing-area">
+    <div class="kana-display"   id="kana-display"></div>
+    <div class="romaji-display" id="romaji-display"></div>
+    <div class="input-row">
+      <input type="text" id="typing-input"
+        placeholder="ここに入力…"
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <div class="mode-display" id="mode-display">通常</div>
+    </div>
+  </div>
+
+  <div class="battle-player-row">
+    <div class="battle-player-face">⌨️</div>
+    <div class="battle-player-info">
+      <div class="b-player-name">プレイヤー</div>
+      <div class="hp-wrap">
+        <div class="hp-bar-outer">
+          <div class="hp-bar-inner" id="player-hp-bar" style="width:100%;background:#44ff88;"></div>
+        </div>
+        <div class="hp-bar-label" id="player-hp-label">300 / 300</div>
+      </div>
+      <div class="battle-stats-row">
+        <div class="bstat"><span class="sl">打鍵数/分</span><span class="sv" id="stat-kpm">0</span></div>
+        <div class="bstat"><span class="sl">正確率</span>  <span class="sv" id="stat-acc">100%</span></div>
+        <div class="bstat"><span class="sl">コンボ</span>  <span class="sv" id="stat-combo">0</span></div>
+        <div class="bstat"><span class="sl">クリア語数</span><span class="sv" id="stat-words">0</span></div>
+      </div>
+      <div class="mode-keys">
+        <span class="mode-key-label">覇道モード:</span>
+        <button class="mode-key active" id="mk0" onclick="setMode(0)">通常</button>
+        <button class="mode-key" id="mk1" onclick="setMode(1)">Shift+J [×1.5]</button>
+        <button class="mode-key" id="mk2" onclick="setMode(2)">Shift+K [×2.0]</button>
+        <button class="mode-key" id="mk3" onclick="setMode(3)">Shift+L [×3.0]</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RESULT -->
+<div id="screen-result" class="screen">
+  <div class="result-vs-info" id="result-vs-info">vs ゴレム</div>
+  <div class="result-sprites"  id="result-sprites">⌨️⚔️🗿</div>
+  <div class="result-title"    id="result-title">VICTORY</div>
+  <div class="result-card">
+    <h3>BATTLE RESULT</h3>
+    <div class="rstat-row"><span class="rl">打鍵数/分 (KPM)</span><span class="rv" id="r-kpm">0</span></div>
+    <div class="rstat-row"><span class="rl">正確率</span>          <span class="rv" id="r-acc">100%</span></div>
+    <div class="rstat-row"><span class="rl">クリア語数</span>      <span class="rv" id="r-words">0</span></div>
+    <div class="rstat-row"><span class="rl">最大コンボ</span>      <span class="rv" id="r-combo">0</span></div>
+    <div class="rstat-row"><span class="rl">タイピングポイント</span><span class="rv gold" id="r-tp">0 TP</span></div>
+  </div>
+  <div class="result-btns">
+    <button class="rbtn retry" id="result-retry-btn">もう一度</button>
+    <button class="rbtn back"  id="result-back-btn">コロシアムへ</button>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   ENEMY DATA
+   ================================================================ */
+const ENEMIES = [
+  { id: 0, rank:'G', name:'ゴレム',          sprite:'🗿', hp:80,   atk:4,  interval:7000, wlv:1, comment:'動きが鈍い岩の塊。だが侮るなかれ。' },
+  { id: 1, rank:'G', name:'モケレムベンベ',  sprite:'🦕', hp:100,  atk:5,  interval:7000, wlv:1, comment:'謎の湖底に潜む水棲生物。' },
+  { id: 2, rank:'G', name:'ドフラミンゴ',    sprite:'🦩', hp:110,  atk:5,  interval:6500, wlv:1, comment:'羽根を広げて威嚇してくる。' },
+  { id: 3, rank:'G', name:'Nさん',           sprite:'🧑', hp:90,   atk:4,  interval:7000, wlv:1, comment:'謎の人物。素性は一切不明。' },
+  { id: 4, rank:'G', name:'マサオ',          sprite:'👴', hp:120,  atk:6,  interval:6500, wlv:1, comment:'腰は痛いが打鍵は速い老人。' },
+  { id: 5, rank:'F', name:'スチーム',        sprite:'💨', hp:160,  atk:7,  interval:6000, wlv:2, comment:'蒸気でできた謎の存在。形が読めない。' },
+  { id: 6, rank:'F', name:'モニョ',          sprite:'🐛', hp:170,  atk:8,  interval:6000, wlv:2, comment:'もにょもにょと動く。気持ち悪い。' },
+  { id: 7, rank:'F', name:'???',            sprite:'👻', hp:190,  atk:9,  interval:5500, wlv:2, comment:'正体不明の怨霊。見ると足が竦む。' },
+  { id: 8, rank:'E', name:'レッド',          sprite:'🔴', hp:230,  atk:11, interval:5500, wlv:2, comment:'真っ赤な闘気をまとう戦士。' },
+  { id: 9, rank:'E', name:'サスケ',          sprite:'🥷', hp:260,  atk:12, interval:5000, wlv:3, comment:'影から現れ一瞬で消える忍者。' },
+  { id:10, rank:'E', name:'ジャッカル',      sprite:'🐺', hp:290,  atk:13, interval:5000, wlv:3, comment:'牙を剥いて突進してくる猛獣。' },
+  { id:11, rank:'D', name:'平八',            sprite:'👊', hp:340,  atk:15, interval:5000, wlv:3, comment:'拳一つで壁を貫く鉄拳使い。' },
+  { id:12, rank:'D', name:'ハカイダー',      sprite:'🤖', hp:370,  atk:16, interval:4800, wlv:3, comment:'破壊のためだけに造られた機械。' },
+  { id:13, rank:'C', name:'白目の赤龍',      sprite:'🐉', hp:430,  atk:18, interval:4500, wlv:3, comment:'白目を剥いて飛来する古龍。' },
+  { id:14, rank:'C', name:'トライアングル',  sprite:'🔺', hp:460,  atk:20, interval:4500, wlv:4, comment:'三角形の悪魔。角が凶器。' },
+  { id:15, rank:'B', name:'ツリエル',        sprite:'👼', hp:530,  atk:22, interval:4200, wlv:4, comment:'堕天使。笑顔が逆に怖い。' },
+  { id:16, rank:'B', name:'トラミ',          sprite:'🐯', hp:560,  atk:23, interval:4000, wlv:4, comment:'嵐を呼ぶ虎の化身。' },
+  { id:17, rank:'A', name:'マジンガ',        sprite:'🦾', hp:660,  atk:26, interval:4000, wlv:4, comment:'スーパーロボットの最終形態。' },
+  { id:18, rank:'A', name:'???',            sprite:'👁️', hp:700,  atk:28, interval:3800, wlv:4, comment:'全てを見通す眼。逃げ場はない。' },
+  { id:19, rank:'S', name:'アスラ',          sprite:'⚔️', hp:850,  atk:32, interval:3500, wlv:5, comment:'六本の腕で繰り出す連続攻撃。' },
+  { id:20, rank:'S', name:'バロン',          sprite:'🎭', hp:900,  atk:34, interval:3500, wlv:5, comment:'仮面の下に隠された真の強者。' },
+  { id:21, rank:'Z', name:'キンペー',        sprite:'👑', hp:1050, atk:37, interval:3200, wlv:5, comment:'Z級の守門者。王冠は伊達じゃない。' },
+  { id:22, rank:'Z', name:'ゴルドン',        sprite:'🏆', hp:1150, atk:40, interval:3200, wlv:5, comment:'黄金の体を持つ不死の戦士。' },
+  { id:23, rank:'Z', name:'ミノ＆ニャー',    sprite:'🐮', hp:1250, atk:42, interval:3000, wlv:5, comment:'二人で一つの最強タッグ。' },
+  { id:24, rank:'Z', name:'クロツカ',        sprite:'⚫', hp:1350, atk:44, interval:3000, wlv:6, comment:'漆黒の闇に潜む暗殺者。' },
+  { id:25, rank:'Z', name:'本気タケシ',      sprite:'💪', hp:1450, atk:47, interval:2800, wlv:6, comment:'手加減を一切しない本気の男。' },
+  { id:26, rank:'Z', name:'ラストパンダ',    sprite:'🐼', hp:1550, atk:49, interval:2800, wlv:6, comment:'絶滅寸前でも諦めない最後のパンダ。' },
+  { id:27, rank:'Z', name:'いっぱいオパイエイリアン', sprite:'👽', hp:1650, atk:51, interval:2600, wlv:6, comment:'銀河の果てから来た最強生命体。' },
+  { id:28, rank:'Z', name:'怒りのMMご',      sprite:'😤', hp:1750, atk:53, interval:2600, wlv:6, comment:'怒りがパワーの源。止まらない。' },
+  { id:29, rank:'Z', name:'ただのラスボス',  sprite:'💀', hp:2000, atk:60, interval:2200, wlv:6, comment:'全ての頂点に立つ最終ボス。覚悟せよ。' },
+];
+
+const RANK_ORDER  = ['G','F','E','D','C','B','A','S','Z'];
+const RANK_COLORS = { G:'#aaa', F:'#88aacc', E:'#44ccaa', D:'#66cc44', C:'#aacc00', B:'#ddaa00', A:'#ff8800', S:'#ff3333', Z:'#cc44ff' };
+const RANK_LABELS = { G:'初級', F:'初中級', E:'中級', D:'中上級', C:'上級', B:'上級+', A:'超上級', S:'鬼', Z:'魔王' };
+const RANK_STARS  = { G:'★', F:'★★', E:'★★★', D:'★★★★', C:'★★★★★', B:'★★★★★+', A:'伝説', S:'神', Z:'魔' };
+
+/* ================================================================
+   ROMAJI MAP + KANA PARSER
+   ================================================================ */
+const RM = {
+  'あ':'a','い':'i','う':'u','え':'e','お':'o',
+  'か':'ka','き':'ki','く':'ku','け':'ke','こ':'ko',
+  'さ':'sa','し':'shi','す':'su','せ':'se','そ':'so',
+  'た':'ta','ち':'chi','つ':'tsu','て':'te','と':'to',
+  'な':'na','に':'ni','ぬ':'nu','ね':'ne','の':'no',
+  'は':'ha','ひ':'hi','ふ':'fu','へ':'he','ほ':'ho',
+  'ま':'ma','み':'mi','む':'mu','め':'me','も':'mo',
+  'や':'ya','ゆ':'yu','よ':'yo',
+  'ら':'ra','り':'ri','る':'ru','れ':'re','ろ':'ro',
+  'わ':'wa','を':'wo',
+  'が':'ga','ぎ':'gi','ぐ':'gu','げ':'ge','ご':'go',
+  'ざ':'za','じ':'ji','ず':'zu','ぜ':'ze','ぞ':'zo',
+  'だ':'da','で':'de','ど':'do',
+  'ば':'ba','び':'bi','ぶ':'bu','べ':'be','ぼ':'bo',
+  'ぱ':'pa','ぴ':'pi','ぷ':'pu','ぺ':'pe','ぽ':'po',
+  'きゃ':'kya','きゅ':'kyu','きょ':'kyo',
+  'しゃ':'sha','しゅ':'shu','しょ':'sho',
+  'ちゃ':'cha','ちゅ':'chu','ちょ':'cho',
+  'にゃ':'nya','にゅ':'nyu','にょ':'nyo',
+  'ひゃ':'hya','ひゅ':'hyu','ひょ':'hyo',
+  'みゃ':'mya','みゅ':'myu','みょ':'myo',
+  'りゃ':'rya','りゅ':'ryu','りょ':'ryo',
+  'ぎゃ':'gya','ぎゅ':'gyu','ぎょ':'gyo',
+  'じゃ':'ja','じゅ':'ju','じょ':'jo',
+  'びゃ':'bya','びゅ':'byu','びょ':'byo',
+  'ぴゃ':'pya','ぴゅ':'pyu','ぴょ':'pyo',
+};
+const SMALL_KANA = new Set(['ぁ','ぃ','ぅ','ぇ','ぉ','ゃ','ゅ','ょ','ゎ']);
+
+function kanaToSegments(text) {
+  const segs = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    // double consonant
+    if (ch === 'っ') {
+      let consonant = 't';
+      if (i + 1 < text.length) {
+        const lookK = text[i + 1];
+        const lookStr = (i + 2 < text.length && SMALL_KANA.has(text[i + 2]))
+          ? lookK + text[i + 2] : lookK;
+        const nr = RM[lookStr] || RM[lookK] || '';
+        consonant = nr[0] || 't';
+      }
+      segs.push({ kana: 'っ', romaji: consonant });
+      i++;
+      continue;
+    }
+    // ん – needs 'nn' before vowel/n/y
+    if (ch === 'ん') {
+      let r = 'n';
+      if (i + 1 < text.length) {
+        const nk = text[i + 1];
+        const ns = (i + 2 < text.length && SMALL_KANA.has(text[i + 2])) ? nk + text[i + 2] : nk;
+        const nr = RM[ns] || RM[nk] || '';
+        if (/^[aiueony]/.test(nr)) r = 'nn';
+      }
+      segs.push({ kana: 'ん', romaji: r });
+      i++;
+      continue;
+    }
+    // combined pair?
+    if (i + 1 < text.length) {
+      const pair = ch + text[i + 1];
+      if (RM[pair]) { segs.push({ kana: pair, romaji: RM[pair] }); i += 2; continue; }
+    }
+    // single
+    const r = RM[ch];
+    if (r) { segs.push({ kana: ch, romaji: r }); }
+    else   { segs.push({ kana: ch, romaji: ch }); }
+    i++;
+  }
+  return segs;
+}
+
+/* ================================================================
+   WORD BANK
+   ================================================================ */
+const WORD_BANK = {
+  1: ['ねこ','いぬ','さかな','くも','はな','ゆき','ほし','つき','かぜ','もり',
+      'あめ','うみ','やま','かわ','そら','いし','みず','とり','むし','かに',
+      'たこ','いか','えび','きつね','うさぎ','くま','さる','ぞう','ねずみ','とら'],
+  2: ['たまご','かさ','なまえ','まち','よなか','あした','さくら','ひかり',
+      'しろい','くろい','あかい','あおい','きいろ','まるい','ながい',
+      'きもち','きょう','きのう','あさ','よる','ひる','はる','なつ','あき','ふゆ',
+      'かいだん','がっこう','さかみち','ちかてつ','きせつ'],
+  3: ['じてんしゃ','しごと','ともだち','たべもの','おかし','でんしゃ','としょかん',
+      'こうえん','おんがく','えいご','にほんご','かいしゃ','びょういん',
+      'かんがえる','あたらしい','うつくしい','おもしろい','たのしかった',
+      'おいしかった','かなしい','うれしい','むずかしい','やさしい',
+      'つよい','よわい','こわい','さびしい','くらい','あかるい','にぎやか'],
+  4: ['こうこうせい','だいがくせい','りょうしん','がんばります','ありがとう',
+      'すみません','わかりました','よかったです','つかれました',
+      'たべました','のみました','みました','きました','いきました',
+      'かきました','よみました','はなしました','ならいました',
+      'おしえました','かんがえました','おどりました','わらいました'],
+  5: ['おはようございます','ありがとうございます','いってきます','おかえりなさい',
+      'よろしくおねがいします','いただきます','ごちそうさまでした',
+      'おつかれさまです','はじめまして','もうしわけありません',
+      'おめでとうございます','よくできました','がんばってください',
+      'よろしくおねがいいたします'],
+  6: ['わたしはまいにちにほんごをべんきょうしています',
+      'タイピングはれんしゅうすればかならずうまくなります',
+      'きょうもいちにちたのしくすごしましょう',
+      'むずかしいもんだいにもあきらめずにちょうせんしよう',
+      'はやくうつよりもただしくうつことがたいせつです',
+      'コロシアムのさいしゅうボスをたおせ'],
+};
+
+/* ================================================================
+   GAME STATE
+   ================================================================ */
+let cleared     = JSON.parse(localStorage.getItem('tc_cleared') || '[]');
+let curEnemy    = null;
+let playerHp    = 300;
+const P_MAX_HP  = 300;
+let enemyMaxHp  = 0;
+let enemyCurHp  = 0;
+let battleState = 'idle';
+let curWord     = null;
+let segIdx      = 0;
+let charIdx     = 0;
+let typedOk     = 0;
+let typedAll    = 0;
+let wordsOk     = 0;
+let battleStart = 0;
+let combo       = 0;
+let maxCombo    = 0;
+let curMode     = 0;
+let atkTimer    = null;
+let wordQueue   = [];
+
+/* ================================================================
+   SCREENS
+   ================================================================ */
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+/* ================================================================
+   BUILD COLOSSEUM
+   ================================================================ */
+function buildColosseum() {
+  const list = document.getElementById('colosseum-list');
+  while (list.firstChild) list.removeChild(list.firstChild);
+
+  RANK_ORDER.forEach(rank => {
+    const rankEnemies = ENEMIES.filter(e => e.rank === rank);
+    if (!rankEnemies.length) return;
+
+    const sec = document.createElement('div');
+    sec.className = `rank-section rank-${rank}`;
+
+    const hd = document.createElement('div');
+    hd.className = 'rank-heading';
+
+    const bigSpan = document.createElement('span');
+    bigSpan.className = 'rbig';
+    bigSpan.textContent = `RANK ${rank}`;
+
+    const lblSpan = document.createElement('span');
+    lblSpan.textContent = RANK_LABELS[rank] || rank;
+
+    hd.appendChild(bigSpan);
+    hd.appendChild(lblSpan);
+    sec.appendChild(hd);
+
+    const grid = document.createElement('div');
+    grid.className = 'opponent-grid';
+
+    rankEnemies.forEach(enemy => {
+      const card = buildCard(enemy);
+      grid.appendChild(card);
+    });
+
+    sec.appendChild(grid);
+    list.appendChild(sec);
+  });
+}
+
+function buildCard(enemy) {
+  const card = document.createElement('div');
+  card.className = 'opp-card' + (cleared.includes(enemy.id) ? ' cleared' : '');
+
+  const sprite = document.createElement('div');
+  sprite.className = 'opp-sprite';
+  sprite.textContent = enemy.sprite;
+
+  const name = document.createElement('div');
+  name.className = 'opp-name';
+  name.textContent = enemy.name;
+
+  const comment = document.createElement('div');
+  comment.className = 'opp-comment';
+  comment.textContent = enemy.comment;
+
+  const stats = document.createElement('div');
+  stats.className = 'opp-stats';
+
+  [['HP', enemy.hp], ['ATK', enemy.atk], ['難易度', RANK_STARS[enemy.rank] || enemy.rank]]
+    .forEach(([label, val]) => {
+      const sp = document.createElement('span');
+      const sl = document.createElement('span');
+      sl.className = 'sl';
+      sl.textContent = label;
+      const sv = document.createElement('span');
+      sv.className = 'sv';
+      sv.textContent = val;
+      sp.appendChild(sl);
+      sp.appendChild(sv);
+      stats.appendChild(sp);
+    });
+
+  const btn = document.createElement('button');
+  btn.className = 'chal-btn';
+  btn.textContent = '挑戦する！';
+  btn.addEventListener('click', () => startBattle(enemy.id));
+
+  card.appendChild(sprite);
+  card.appendChild(name);
+  card.appendChild(comment);
+  card.appendChild(stats);
+  card.appendChild(btn);
+
+  return card;
+}
+
+/* ================================================================
+   BATTLE START
+   ================================================================ */
+function startBattle(enemyId) {
+  const enemy = ENEMIES.find(e => e.id === enemyId);
+  if (!enemy) return;
+  curEnemy = enemy;
+
+  const loading = document.createElement('div');
+  loading.className = 'battle-loading';
+
+  const ls = document.createElement('div');
+  ls.className = 'load-sprite';
+  ls.textContent = enemy.sprite;
+
+  const ll = document.createElement('div');
+  ll.className = 'load-label';
+  ll.textContent = `RANK ${enemy.rank}  ${enemy.name}`;
+  ll.style.color = RANK_COLORS[enemy.rank] || '#fff';
+
+  const lb = document.createElement('div');
+  lb.className = 'load-bar';
+  const lf = document.createElement('div');
+  lf.className = 'load-fill';
+  lb.appendChild(lf);
+
+  loading.appendChild(ls);
+  loading.appendChild(ll);
+  loading.appendChild(lb);
+  document.body.appendChild(loading);
+
+  setTimeout(() => {
+    document.body.removeChild(loading);
+    initBattle();
+  }, 950);
+}
+
+function initBattle() {
+  playerHp    = P_MAX_HP;
+  enemyMaxHp  = curEnemy.hp;
+  enemyCurHp  = curEnemy.hp;
+  battleState = 'fighting';
+  typedOk     = 0; typedAll  = 0; wordsOk = 0;
+  combo       = 0; maxCombo  = 0; curMode = 0;
+  battleStart = Date.now();
+
+  const pool = [];
+  for (let lv = 1; lv <= curEnemy.wlv; lv++) {
+    (WORD_BANK[lv] || []).forEach(w => pool.push(w));
+  }
+  wordQueue = shuffle([...pool]);
+  if (wordQueue.length < 10) wordQueue = shuffle([...pool, ...pool]);
+
+  setText('b-enemy-face',    curEnemy.sprite);
+  setText('b-enemy-name',    curEnemy.name);
+  setText('b-enemy-comment', curEnemy.comment);
+  setText('field-enemy',     curEnemy.sprite);
+
+  const rankEl = document.getElementById('b-enemy-rank');
+  rankEl.textContent = `Rank ${curEnemy.rank}`;
+  rankEl.style.color = RANK_COLORS[curEnemy.rank] || '#888';
+
+  setClass('field-enemy',  'field-enemy-sprite idle');
+  setClass('field-player', 'field-player-sprite idle');
+
+  updateHpBar('enemy',  enemyCurHp, enemyMaxHp);
+  updateHpBar('player', playerHp,   P_MAX_HP);
+  setMode(0);
+  updateStats();
+
+  if (atkTimer) clearInterval(atkTimer);
+  atkTimer = setInterval(enemyAttack, curEnemy.interval);
+
+  showScreen('screen-battle');
+  nextWord();
+  setTimeout(() => { document.getElementById('typing-input').focus(); }, 80);
+}
+
+/* ================================================================
+   WORDS
+   ================================================================ */
+function nextWord() {
+  if (wordQueue.length === 0) {
+    const pool = [];
+    for (let lv = 1; lv <= curEnemy.wlv; lv++) (WORD_BANK[lv] || []).forEach(w => pool.push(w));
+    wordQueue = shuffle([...pool]);
+  }
+  const kana = wordQueue.pop();
+  curWord = { kana, segments: kanaToSegments(kana) };
+  segIdx = 0; charIdx = 0;
+  document.getElementById('typing-input').value = '';
+  renderTyping();
+}
+
+function renderTyping() {
+  const kanaEl   = document.getElementById('kana-display');
+  const romajiEl = document.getElementById('romaji-display');
+  while (kanaEl.firstChild)   kanaEl.removeChild(kanaEl.firstChild);
+  while (romajiEl.firstChild) romajiEl.removeChild(romajiEl.firstChild);
+  if (!curWord) return;
+
+  curWord.segments.forEach((seg, si) => {
+    const cls = si < segIdx ? 'done' : si === segIdx ? 'curr' : 'todo';
+    const ks = document.createElement('span');
+    ks.className = `kana-seg ${cls}`;
+    ks.textContent = seg.kana;
+    kanaEl.appendChild(ks);
+
+    seg.romaji.split('').forEach((ch, ci) => {
+      let rc;
+      if (si < segIdx)                      rc = 'done';
+      else if (si === segIdx && ci < charIdx) rc = 'done';
+      else if (si === segIdx && ci === charIdx) rc = 'curr';
+      else                                  rc = 'todo';
+      const rs = document.createElement('span');
+      rs.className = `rom-char ${rc}`;
+      rs.textContent = ch;
+      romajiEl.appendChild(rs);
+    });
+  });
+}
+
+/* ================================================================
+   TYPING INPUT
+   ================================================================ */
+document.addEventListener('keydown', e => {
+  if (battleState !== 'fighting') return;
+  if (e.shiftKey && e.key === 'J') { e.preventDefault(); setMode(1); return; }
+  if (e.shiftKey && e.key === 'K') { e.preventDefault(); setMode(2); return; }
+  if (e.shiftKey && e.key === 'L') { e.preventDefault(); setMode(3); return; }
+  if (e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey) return;
+  processChar(e.key.toLowerCase());
+});
+
+function processChar(ch) {
+  if (!curWord || segIdx >= curWord.segments.length) return;
+  const seg      = curWord.segments[segIdx];
+  const expected = seg.romaji[charIdx];
+  typedAll++;
+
+  if (ch === expected) {
+    typedOk++;
+    charIdx++;
+
+    // Build typed-so-far string for display
+    let soFar = '';
+    for (let si = 0; si < segIdx; si++) soFar += curWord.segments[si].romaji;
+    soFar += seg.romaji.slice(0, charIdx);
+    document.getElementById('typing-input').value = soFar;
+
+    if (charIdx >= seg.romaji.length) {
+      segIdx++;
+      charIdx = 0;
+      if (segIdx >= curWord.segments.length) { wordComplete(); return; }
+    }
+    renderTyping();
+  } else {
+    handleMistake();
+  }
+  updateStats();
+}
+
+function handleMistake() {
+  const inp = document.getElementById('typing-input');
+  inp.classList.remove('shake');
+  void inp.offsetWidth;
+  inp.classList.add('shake');
+  setTimeout(() => inp.classList.remove('shake'), 300);
+
+  if (curMode >= 1) {
+    charIdx = 0;
+    if (curMode === 2) takeDamage(8,  true);
+    if (curMode === 3) takeDamage(20, true);
+    renderTyping();
+  } else {
+    renderTyping();
+  }
+}
+
+/* ================================================================
+   WORD COMPLETE
+   ================================================================ */
+function wordComplete() {
+  combo++;
+  if (combo > maxCombo) maxCombo = combo;
+  wordsOk++;
+
+  const baseAtk    = curWord.segments.length * 14;
+  const modeMulti  = [1, 1.5, 2.0, 3.0][curMode];
+  const comboBonus = 1 + Math.floor(combo / 5) * 0.1;
+  const dmg        = Math.round(baseAtk * modeMulti * comboBonus);
+
+  dealDamageToEnemy(dmg);
+  flashScreen('y');
+
+  const ps = document.getElementById('field-player');
+  ps.style.animation = 'none';
+  void ps.offsetWidth;
+  ps.style.animation = 'atkPlayer 0.45s ease';
+  setTimeout(() => { ps.style.animation = ''; ps.className = 'field-player-sprite idle'; }, 500);
+
+  updateStats();
+  if (enemyCurHp <= 0) return;
+  nextWord();
+}
+
+/* ================================================================
+   DAMAGE
+   ================================================================ */
+function dealDamageToEnemy(dmg) {
+  enemyCurHp = Math.max(0, enemyCurHp - dmg);
+  updateHpBar('enemy', enemyCurHp, enemyMaxHp);
+  spawnDmg(dmg, 'to-enemy');
+
+  const ef = document.getElementById('field-enemy');
+  ef.style.animation = 'none';
+  void ef.offsetWidth;
+  ef.style.animation = 'hitShakeE 0.35s ease';
+  setTimeout(() => { ef.style.animation = ''; ef.className = 'field-enemy-sprite idle'; }, 400);
+
+  if (enemyCurHp <= 0) {
+    clearInterval(atkTimer); atkTimer = null;
+    battleState = 'idle';
+    ef.style.animation = 'defeatEnemy 0.8s ease forwards';
+    setTimeout(() => endBattle(true), 900);
+  }
+}
+
+function enemyAttack() {
+  if (battleState !== 'fighting') return;
+  const dmg = curEnemy.atk + Math.floor(Math.random() * 5);
+  takeDamage(dmg, false);
+
+  const ef = document.getElementById('field-enemy');
+  ef.style.animation = 'none';
+  void ef.offsetWidth;
+  ef.style.animation = 'atkEnemy 0.5s ease';
+  setTimeout(() => { ef.style.animation = ''; ef.className = 'field-enemy-sprite idle'; }, 550);
+}
+
+function takeDamage(dmg, isSelf) {
+  playerHp = Math.max(0, playerHp - dmg);
+  updateHpBar('player', playerHp, P_MAX_HP);
+  spawnDmg(dmg, 'to-player');
+
+  if (!isSelf) {
+    flashScreen('r');
+    const pf = document.getElementById('field-player');
+    pf.style.animation = 'none';
+    void pf.offsetWidth;
+    pf.style.animation = 'hitShake 0.35s ease';
+    setTimeout(() => { pf.style.animation = ''; pf.className = 'field-player-sprite idle'; }, 400);
+  }
+
+  if (playerHp <= 0) {
+    clearInterval(atkTimer); atkTimer = null;
+    battleState = 'idle';
+    const pf = document.getElementById('field-player');
+    pf.style.animation = 'defeatPlayer 0.8s ease forwards';
+    setTimeout(() => endBattle(false), 900);
+  }
+}
+
+/* ================================================================
+   HP BARS
+   ================================================================ */
+function updateHpBar(who, cur, max) {
+  const pct = Math.max(0, Math.min(100, (cur / max) * 100));
+  const bar = document.getElementById(`${who}-hp-bar`);
+  const lbl = document.getElementById(`${who}-hp-label`);
+  bar.style.width = pct + '%';
+  bar.style.background = pct > 50 ? 'var(--hp-high)' : pct > 25 ? 'var(--hp-mid)' : 'var(--hp-low)';
+  lbl.textContent = `${cur} / ${max}`;
+}
+
+/* ================================================================
+   MODE
+   ================================================================ */
+function setMode(m) {
+  curMode = m;
+  const labels  = ['通常', '覇道 I', '覇道 II', '覇道 III'];
+  const classes = ['',     'm1',      'm2',       'm3'];
+  const mdEl    = document.getElementById('mode-display');
+  mdEl.textContent = labels[m];
+  mdEl.className   = 'mode-display ' + classes[m];
+
+  const ta = document.getElementById('typing-area');
+  ta.className = 'typing-area' + (m ? ` mode${m}` : '');
+
+  for (let i = 0; i <= 3; i++) {
+    const mk = document.getElementById(`mk${i}`);
+    if (mk) mk.classList.toggle('active', i === m);
+  }
+  combo = 0; charIdx = 0;
+  if (curWord) renderTyping();
+  updateStats();
+}
+
+/* ================================================================
+   STATS DISPLAY
+   ================================================================ */
+function updateStats() {
+  const mins = (Date.now() - battleStart) / 60000;
+  const kpm  = mins > 0.01 ? Math.round(typedOk / mins) : 0;
+  const acc  = typedAll > 0 ? Math.round((typedOk / typedAll) * 100) : 100;
+
+  setText('stat-kpm',   String(kpm));
+  setText('stat-acc',   acc + '%');
+  setText('stat-combo', String(combo));
+  setText('stat-words', String(wordsOk));
+
+  const cb = document.getElementById('combo-badge');
+  if (combo >= 3) {
+    cb.textContent = combo + ' COMBO!';
+    cb.classList.add('show');
+  } else {
+    cb.classList.remove('show');
+  }
+}
+
+/* ================================================================
+   DAMAGE NUMBERS
+   ================================================================ */
+function spawnDmg(amount, cls) {
+  const field = document.getElementById('battle-field');
+  const el    = document.createElement('div');
+  el.className = `dmg-number ${cls}`;
+  el.textContent = `-${amount}`;
+
+  const fw = field.offsetWidth;
+  const fh = field.offsetHeight;
+  const x  = cls === 'to-enemy' ? fw * 0.65 : fw * 0.25;
+  const y  = fh * 0.3;
+  el.style.left = (x + (Math.random() - 0.5) * 40) + 'px';
+  el.style.top  = (y + (Math.random() - 0.5) * 20) + 'px';
+
+  field.appendChild(el);
+  setTimeout(() => { if (field.contains(el)) field.removeChild(el); }, 960);
+}
+
+/* ================================================================
+   SCREEN FLASH
+   ================================================================ */
+function flashScreen(type) {
+  const fl = document.getElementById('screen-flash');
+  fl.className = '';
+  void fl.offsetWidth;
+  fl.className = `screen-flash flash-${type}`;
+  setTimeout(() => { fl.className = 'screen-flash'; }, 400);
+}
+
+/* ================================================================
+   END BATTLE / RESULT
+   ================================================================ */
+function endBattle(won) {
+  if (won && !cleared.includes(curEnemy.id)) {
+    cleared.push(curEnemy.id);
+    localStorage.setItem('tc_cleared', JSON.stringify(cleared));
+  }
+
+  const mins = (Date.now() - battleStart) / 60000;
+  const kpm  = mins > 0.01 ? Math.round(typedOk / mins) : 0;
+  const acc  = typedAll > 0 ? Math.round((typedOk / typedAll) * 100) : 100;
+  const tp   = Math.round(kpm * (acc / 100) * (won ? 1.5 : 0.5) * ([1, 1.5, 2, 3][curMode] || 1));
+
+  setText('result-vs-info', 'vs ' + curEnemy.name);
+  setText('result-sprites', won ? '⌨️ 🏆 ' + curEnemy.sprite : curEnemy.sprite + ' 💀 ⌨️');
+  setText('result-title',   won ? 'VICTORY' : 'DEFEAT');
+
+  const titleEl = document.getElementById('result-title');
+  titleEl.className = `result-title ${won ? 'win' : 'lose'}`;
+
+  setText('r-kpm',   kpm + ' 打/分');
+  setText('r-acc',   acc + '%');
+  setText('r-words', wordsOk + ' 語');
+  setText('r-combo', String(maxCombo));
+  setText('r-tp',    tp + ' TP');
+
+  showScreen('screen-result');
+}
+
+/* ================================================================
+   BUTTONS
+   ================================================================ */
+document.getElementById('battle-back-btn').addEventListener('click', () => {
+  if (battleState === 'fighting') {
+    if (!confirm('バトルを中断しますか？')) return;
+    clearInterval(atkTimer); atkTimer = null;
+    battleState = 'idle';
+  }
+  showScreen('screen-colosseum');
+  buildColosseum();
+});
+
+document.getElementById('result-retry-btn').addEventListener('click', () => {
+  startBattle(curEnemy.id);
+});
+
+document.getElementById('result-back-btn').addEventListener('click', () => {
+  showScreen('screen-colosseum');
+  buildColosseum();
+});
+
+document.getElementById('screen-battle').addEventListener('click', () => {
+  if (battleState === 'fighting') document.getElementById('typing-input').focus();
+});
+
+/* ================================================================
+   UTILS
+   ================================================================ */
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+function setClass(id, cls) {
+  const el = document.getElementById(id);
+  if (el) el.className = cls;
+}
+
+/* ================================================================
+   INIT
+   ================================================================ */
+buildColosseum();
+</script>
+</body>
+</html>
